@@ -17,14 +17,15 @@ import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.component.upload.Upload;
 import com.vaadin.flow.data.provider.DataProvider;
+import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.streams.DownloadHandler;
 import com.vaadin.flow.server.streams.DownloadResponse;
 import com.vaadin.flow.server.streams.UploadHandler;
-import com.vaadin.flow.spring.annotation.UIScope;
 import com.vaadin.starter.skeleton.model.AccessCertification;
 import com.vaadin.starter.skeleton.model.AccessCertificationStatus;
 import com.vaadin.starter.skeleton.service.SpreadsheetService;
+import jakarta.annotation.security.RolesAllowed;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -32,16 +33,23 @@ import org.springframework.data.domain.Sort;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
-@Route("")
-public class SpreadsheetView extends VerticalLayout {
+@Route(value = "admin", layout = MainLayout.class)
+@PageTitle("Access Certifications (admin)")
+@RolesAllowed("ADMIN")
+public class AccessCertificationsAdminView extends VerticalLayout {
 
+    private final Executor executor;
     private final SpreadsheetService spreadsheetService;
     private final Grid<AccessCertification> grid;
     private final DataProvider<AccessCertification, Void> dataProvider;
 
-    public SpreadsheetView(SpreadsheetService spreadsheetService) {
+    public AccessCertificationsAdminView(SpreadsheetService spreadsheetService) {
+        this.executor = Executors.newCachedThreadPool();
         this.spreadsheetService = spreadsheetService;
 
         setSizeFull();
@@ -177,23 +185,28 @@ public class SpreadsheetView extends VerticalLayout {
         dialog.open();
 
         UI ui = UI.getCurrent();
-        byte[] content = cert.getFileContent();
-
-        Thread.ofVirtual().start(() -> {
-            try {
-                var spreadsheet = new Spreadsheet(new ByteArrayInputStream(content));
-                spreadsheet.setSizeFull();
-                ui.access(() -> {
+        CompletableFuture
+                .supplyAsync(() -> {
+                    try {
+                        var spreadsheet = new Spreadsheet(new ByteArrayInputStream(cert.getFileContent()));
+                        spreadsheet.setReportStyle(true); //Make the spreadsheet "read-only"
+                        spreadsheet.setSizeFull();
+                        return spreadsheet;
+                    } catch (IOException e) {
+                        throw new RuntimeException(e);
+                    }
+                }, executor)
+                .thenAccept(spreadsheet -> ui.access(() -> {
                     dialog.remove(loadingLayout);
                     dialog.add(spreadsheet);
+                }))
+                .exceptionally(ex -> {
+                    ui.access(() -> {
+                        dialog.remove(loadingLayout);
+                        dialog.add("Could not load spreadsheet: " + ex.getMessage());
+                    });
+                    return null;
                 });
-            } catch (IOException e) {
-                ui.access(() -> {
-                    dialog.remove(loadingLayout);
-                    dialog.add("Could not load spreadsheet: " + e.getMessage());
-                });
-            }
-        });
     }
 
     private void confirmAction(String action, String fileName, Consumer<String> onConfirm) {

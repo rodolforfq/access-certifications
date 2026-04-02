@@ -6,8 +6,8 @@ buildscript {
     }
 }
 plugins {
-    id 'org.springframework.boot' version '4.0.0-RC1'
-    id 'io.spring.dependency-management' version '1.1.7'
+    id 'org.springframework.boot' version '3.5.3'
+    id 'io.spring.dependency-management' version '1.1.6'
     id 'java'
     id 'com.vaadin'
 }
@@ -28,12 +28,19 @@ configurations {
 
 dependencies {
     implementation("com.vaadin:vaadin-spring-boot-starter")
-    developmentOnly('org.springframework.boot:spring-boot-devtools', 'com.vaadin:vaadin-dev')
+    developmentOnly('org.springframework.boot:spring-boot-devtools')
     testImplementation('org.springframework.boot:spring-boot-starter-test')
 
     implementation "org.springframework.boot:spring-boot-starter-data-jpa"
+    implementation 'org.springframework.boot:spring-boot-starter-security'
     runtimeOnly "com.h2database:h2"
     implementation "com.vaadin:vaadin-spreadsheet-flow"
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
 }
 
 dependencyManagement {
